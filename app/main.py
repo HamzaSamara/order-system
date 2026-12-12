@@ -57,15 +57,15 @@ def create_order(order: OrderCreate, db: Session = Depends(get_db)):
 
 @app.get("/orders")
 def list_orders(
-    skip: int = Query(default=0, ge=0),
+    after_id: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
     orders = db.execute(
         select(Order)
         .where(Order.deleted_at.is_(None))
+        .where(Order.id > after_id)
         .order_by(Order.id)
-        .offset(skip)
         .limit(limit)
     ).scalars().all()
     result = []
