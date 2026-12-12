@@ -1,6 +1,6 @@
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from typing import Literal
 
@@ -56,19 +56,30 @@ def create_order(order: OrderCreate, db: Session = Depends(get_db)):
 
 
 @app.get("/orders")
-def list_orders(db: Session = Depends(get_db)):
-    orders = db.execute(select(Order).order_by(Order.id)).scalars().all()
+def list_orders(
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    orders = db.execute(
+        select(Order)
+        .where(Order.deleted_at.is_(None))
+        .order_by(Order.id)
+        .offset(skip)
+        .limit(limit)
+    ).scalars().all()
     result = []
     for i in orders:
         result.append(order_to_dict(i))
     return result
 
 
-
 @app.get("/orders/{order_id}")
 def get_order(order_id: int, db: Session = Depends(get_db)):
     order = db.get(Order, order_id)
     if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Order not found")
     return order_to_dict(order)
 
@@ -78,7 +89,9 @@ def delete_order(order_id: int, db: Session = Depends(get_db)):
     order = db.get(Order, order_id)
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
-    db.delete(order)
+    if order.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    order.deleted_at = func.now()
     db.commit()
 
 
@@ -86,6 +99,8 @@ def delete_order(order_id: int, db: Session = Depends(get_db)):
 def update_order_status(order_id: int, update: OrderStatusUpdate, db: Session = Depends(get_db)):
     order = db.get(Order, order_id)
     if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Order not found")
     order.status = update.status
     db.commit()

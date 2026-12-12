@@ -16,3 +16,4 @@ class Order(Base):
     quantity: Mapped[int]
     status: Mapped[str] = mapped_column(String(20), server_default="pending")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    deleted_at: Mapped[datetime | None]
